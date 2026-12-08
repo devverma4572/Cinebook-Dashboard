@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../../../lib/supabaseClient'
 import { useTheatre } from '../../../../contexts/TheatreContext'
 
-import { fallbackAuditoriums } from './data/fallbackAuditorium'
+// import { fallbackAuditoriums } from './data/fallbackAuditorium'
 import type { Auditorium } from './types'
 
 interface ScreenRow {
@@ -78,11 +78,11 @@ export function useAuditoriums() {
           }))
         )
         setUsingPreviewData(false)
-      } else {
-        // Preview only: no sample records are written to the database.
-        setAuditoriums(fallbackAuditoriums)
-        setUsingPreviewData(true)
-      }
+      } 
+      else {
+  setAuditoriums([])
+  setUsingPreviewData(false)
+}
 
       setLoading(false)
     }
