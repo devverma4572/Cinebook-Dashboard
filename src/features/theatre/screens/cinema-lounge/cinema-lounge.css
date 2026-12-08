@@ -79,6 +79,28 @@
   align-items: center;
 }
 
+.cinema-empty-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  text-align: center;
+  pointer-events: none;
+  width: 90%;
+}
+
+.cinema-empty-overlay h2 {
+  color: #f7f3f6;
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+
+.cinema-empty-overlay p {
+  color: #9b96a5;
+  font-size: 11px;
+}
 .cinema-live-indicator,
 .cinema-3d-label {
   display: flex;

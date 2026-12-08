@@ -77,15 +77,15 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
     )
   }
 
-  if (!auditoriums.length) {
-    return (
-      <div className="cinema-lounge-state">
-        <Sparkles size={28} />
-        <h2>No auditoriums available</h2>
-        <p>Add a screen to this theatre to start building its cinema lounge.</p>
-      </div>
-    )
-  }
+  // if (!auditoriums.length) {
+  //   return (
+  //     <div className="cinema-lounge-state">
+  //       <Sparkles size={28} />
+  //       <h2>No auditoriums available</h2>
+  //       <p>Add a screen to this theatre to start building its cinema lounge.</p>
+  //     </div>
+  //   )
+  // }
 
   return (
     <section className="cinema-lounge">
@@ -119,39 +119,51 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
         </div>
       </div>
 
-      <div className="cinema-scene-wrap">
-        {visibleAuditoriums.length > 0 ? (
-          <AuditoriumScene
-            auditoriums={visibleAuditoriums}
-            selectedId={selectedId}
-            onSelect={selectAuditorium}
-          />
-        ) : (
-          <div className="cinema-lounge-state">
-            <h2>No matching auditoriums</h2>
-            <p>Try selecting another format.</p>
-          </div>
-        )}
+<div className="cinema-scene-wrap">
+  {/* Always render the 3D environment */}
+  <AuditoriumScene
+    auditoriums={visibleAuditoriums}
+    selectedId={selectedId}
+    onSelect={selectAuditorium}
+  />
 
-        <div className="cinema-scene-hint">
-          <AudioLines size={14} />
-          Select an auditorium to explore
-        </div>
+  {/* Empty-state message appears over the 3D environment */}
+  {visibleAuditoriums.length === 0 && (
+    <div className="cinema-empty-overlay">
+      <h2>
+        {auditoriums.length === 0
+          ? 'No auditoriums available'
+          : 'No matching auditoriums'}
+      </h2>
 
-        <button
-          className="cinema-reset-button"
-          onClick={() => setSelectedId(null)}
-          title="Reset selection"
-        >
-          <RotateCcw size={16} />
-        </button>
+      <p>
+        {auditoriums.length === 0
+          ? 'Add a screen to this theatre to start building its cinema lounge.'
+          : 'Try selecting another format.'}
+      </p>
+    </div>
+  )}
 
-        {usingPreviewData && (
-          <div className="cinema-preview-notice">
-            Preview data · Add real screens to replace these entrances
-          </div>
-        )}
-      </div>
+  <div className="cinema-scene-hint">
+    <AudioLines size={14} />
+    Select an auditorium to explore
+  </div>
+
+  <button
+    className="cinema-reset-button"
+    onClick={() => setSelectedId(null)}
+    title="Reset selection"
+  >
+    <RotateCcw size={16} />
+  </button>
+
+  {usingPreviewData && (
+    <div className="cinema-preview-notice">
+      Preview data · Add real screens to replace these entrances
+    </div>
+  )}
+</div>
+
 
       {selectedAuditorium && (
         <div className="cinema-selected-bar">
