@@ -102,18 +102,18 @@
 
 .cinema-scene-wrap {
   position: relative;
-  flex: 1;
-  min-height: 520px;
-  background:
-    radial-gradient(ellipse at 50% 75%, rgba(130,28,65,.15), transparent 55%),
-    #100e15;
+  flex: none;
+  height: 520px;
+  min-height:520px;
+  overflow: hidden;
+  background: #100e15;
 }
 
 .cinema-scene-wrap canvas {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 520px;
+  min-height: 0;
 }
 
 .cinema-scene-hint {
@@ -340,10 +340,15 @@
     white-space: nowrap;
   }
 
-  .cinema-scene-wrap,
-  .cinema-scene-wrap canvas {
-    min-height: 420px;
-  }
+.cinema-scene-wrap {
+  height: 100px;
+  min-height: 100px;
+}
+
+.cinema-scene-wrap canvas {
+  height: 100%;
+  min-height: 0;
+}
 
   .cinema-selected-bar {
     padding: 13px;
