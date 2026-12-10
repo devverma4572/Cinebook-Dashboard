@@ -12,13 +12,13 @@ export default function ScreensSeatLayout() {
   const [selectedAuditorium, setSelectedAuditorium] =
     useState<Auditorium | null>(null)
 
-  if (showSeatMap) {
+  if (showSeatMap && selectedAuditorium) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold">
-              {selectedAuditorium?.name ?? 'Seat Map'}
+              {selectedAuditorium.name}
             </h2>
 
             <p className="text-[10px] text-cine-muted">
@@ -34,7 +34,7 @@ export default function ScreensSeatLayout() {
           </button>
         </div>
 
-        <ScreensSeatMap />
+        <ScreensSeatMap auditorium={selectedAuditorium} />
       </div>
     )
   }

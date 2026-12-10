@@ -1,349 +1,813 @@
-import { useMemo, useState } from 'react'
+
+import { useEffect, useMemo, useState } from 'react'
 import {
-  Plus,
-  ChevronDown,
-  Monitor,
-  Save,
   Eye,
+  EyeOff,
   Armchair,
+  Users,
 } from 'lucide-react'
 
 import SeatGrid from './components/SeatGrid'
-import type { SeatData } from './components/Seat'
+import SeatLegend from './components/SeatLegend'
+import ScreenSettings from './components/ScreenSettings'
+import SeatCategoryManager from './components/SeatCategoryManager'
+import SeatingSectionEditor from './components/SeatingSectionEditor'
 
-interface Screen {
-  id: number
-  name: string
-  projection: string
-  sound: string
+import type {
+  SeatData,
+  SeatCategory,
+  SeatStatus,
+  SeatRow,
+  SeatingSection,
+} from './components/Seat'
+
+import type { Auditorium } from './cinema-lounge/types'
+
+interface Props {
+  auditorium: Auditorium
 }
 
-const initialScreens: Screen[] = [
-  {
-    id: 1,
-    name: 'Screen 01',
-    projection: 'IMAX - 2D / 3D',
-    sound: 'Dolby Atmos',
-  },
-  {
-    id: 2,
-    name: 'Screen 02',
-    projection: '4K - 2D',
-    sound: 'Dolby Digital',
-  },
-]
+const createId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
-export default function ScreensSeatLayout() {
-  const [screens, setScreens] = useState<Screen[]>(initialScreens)
-  const [activeScreenId, setActiveScreenId] = useState(1)
-  const [selectedSeats, setSelectedSeats] = useState<string[]>([])
-  const [screenName, setScreenName] = useState('Screen 01')
-  const [projection, setProjection] = useState('IMAX - 2D / 3D')
-  const [sound, setSound] = useState('Dolby Atmos')
-  const [previewMode, setPreviewMode] = useState(false)
-  const [saveMessage, setSaveMessage] = useState('')
+function getRowLabel(index: number): string {
+  let label = ''
+  let number = index + 1
 
-  const activeScreen = screens.find(
-    screen => screen.id === activeScreenId
-  )
-
-  const totalSeats = 180
-  const standardSeats = 135
-  const premiumSeats = 45
-
-  const handleScreenChange = (id: number) => {
-    const screen = screens.find(item => item.id === id)
-
-    if (!screen) return
-
-    setActiveScreenId(id)
-    setScreenName(screen.name)
-    setProjection(screen.projection)
-    setSound(screen.sound)
-    setSelectedSeats([])
-    setSaveMessage('')
+  while (number > 0) {
+    number--
+    label = String.fromCharCode(65 + (number % 26)) + label
+    number = Math.floor(number / 26)
   }
 
+  return label
+}
+
+// Find an unused row label across all sections.
+function getNextRowLabel(sections: SeatingSection[]) {
+  const existing = new Set(
+    sections.flatMap(section =>
+      section.rows.map(row => row.label)
+    )
+  )
+
+  let index = 0
+
+  while (existing.has(getRowLabel(index))) {
+    index++
+  }
+
+  return getRowLabel(index)
+}
+
+// Create a new row with unique seat IDs.
+function createRow(
+  label: string,
+  count: number,
+  categoryId: string,
+  price: number
+): SeatRow {
+  return {
+    id: createId('row'),
+    label,
+    categoryId,
+    aislesAfter: [],
+
+    seats: Array.from({ length: count }, (_, index) => ({
+      id: createId('seat'),
+      row: label,
+      number: index + 1,
+      categoryId,
+      status: 'available' as SeatStatus,
+      price,
+      categoryOverride: false,
+      priceOverride: false,
+    })),
+  }
+}
+
+// Create the initial auditorium seating section.
+function createInitialSections(
+  rowsCount: number,
+  seatsPerRow: number,
+  category: SeatCategory
+): SeatingSection[] {
+  return [
+    {
+      id: createId('section'),
+      name: 'Main Seating',
+
+      rows: Array.from(
+        { length: rowsCount },
+        (_, index) =>
+          createRow(
+            getRowLabel(index),
+            seatsPerRow,
+            category.id,
+            category.price
+          )
+      ),
+    },
+  ]
+}
+
+export default function ScreensSeatMap({
+  auditorium,
+}: Props) {
+  // Initial category.
+  const [categories, setCategories] = useState<SeatCategory[]>([
+    {
+      id: 'cat-general',
+      name: 'General',
+      price: 250,
+      color: '#754052',
+    },
+  ])
+
+  // Seating configuration.
+  const [sections, setSections] = useState<SeatingSection[]>([])
+
+  // Selection and preview.
+  const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([])
+  const [previewMode, setPreviewMode] = useState(false)
+
+  // Settings tabs.
+  const [activeTab, setActiveTab] = useState<
+    'structure' | 'categories'
+  >('structure')
+
+  // Initialize when the selected auditorium changes.
+  useEffect(() => {
+    const initialCategory: SeatCategory = {
+      id: 'cat-general',
+      name: 'General',
+      price: 250,
+      color: '#754052',
+    }
+
+    const rows = Math.min(
+      50,
+      Math.max(1, auditorium.rowsCount || 8)
+    )
+
+    const seats = Math.min(
+      40,
+      Math.max(1, auditorium.seatsPerRow || 12)
+    )
+
+    setCategories([initialCategory])
+
+    setSections(
+      createInitialSections(rows, seats, initialCategory)
+    )
+
+    setSelectedSeatIds([])
+    setPreviewMode(false)
+    setActiveTab('structure')
+
+  }, [
+    auditorium.id,
+    auditorium.rowsCount,
+    auditorium.seatsPerRow,
+  ])
+
+  // All seats across every section.
+  const allSeats = useMemo(
+    () =>
+      sections.flatMap(section =>
+        section.rows.flatMap(row => row.seats)
+      ),
+    [sections]
+  )
+
+  // Selected seat objects.
+  const selectedSeats = useMemo(
+    () =>
+      allSeats.filter(seat =>
+        selectedSeatIds.includes(seat.id)
+      ),
+    [allSeats, selectedSeatIds]
+  )
+
+  // Seat statistics.
+  const stats = useMemo(
+    () => ({
+      total: allSeats.length,
+
+      available: allSeats.filter(
+        seat => seat.status === 'available'
+      ).length,
+
+      blocked: allSeats.filter(
+        seat => seat.status === 'blocked'
+      ).length,
+
+      selected: selectedSeats.length,
+    }),
+    [allSeats, selectedSeats]
+  )
+
+  // Common section update helper.
+  const updateSection = (
+    sectionId: string,
+    updater: (section: SeatingSection) => SeatingSection
+  ) => {
+    setSections(current =>
+      current.map(section =>
+        section.id === sectionId
+          ? updater(section)
+          : section
+      )
+    )
+  }
+
+  // Add a new seating section.
+  const handleAddSection = () => {
+    const category = categories[0]
+
+    if (!category) return
+
+    const label = getNextRowLabel(sections)
+
+    const newSection: SeatingSection = {
+      id: createId('section'),
+      name: `Section ${sections.length + 1}`,
+
+      rows: [
+        createRow(
+          label,
+          12,
+          category.id,
+          category.price
+        ),
+      ],
+    }
+
+    setSections(current => [...current, newSection])
+  }
+
+  // Rename a section.
+  const handleRenameSection = (
+    id: string,
+    name: string
+  ) => {
+    updateSection(id, section => ({
+      ...section,
+      name,
+    }))
+  }
+
+  // Remove a section.
+  const handleRemoveSection = (id: string) => {
+    const section = sections.find(
+      item => item.id === id
+    )
+
+    if (!section || sections.length <= 1) return
+
+    const removedIds = section.rows.flatMap(row =>
+      row.seats.map(seat => seat.id)
+    )
+
+    setSections(current =>
+      current.filter(item => item.id !== id)
+    )
+
+    setSelectedSeatIds(current =>
+      current.filter(seatId =>
+        !removedIds.includes(seatId)
+      )
+    )
+  }
+
+  // Add a row to a section.
+  const handleAddRow = (sectionId: string) => {
+    const category = categories[0]
+
+    if (!category) return
+
+    const label = getNextRowLabel(sections)
+
+    updateSection(sectionId, section => {
+      const previousCount =
+        section.rows[section.rows.length - 1]?.seats.length ?? 12
+
+      return {
+        ...section,
+
+        rows: [
+          ...section.rows,
+
+          createRow(
+            label,
+            previousCount,
+            category.id,
+            category.price
+          ),
+        ],
+      }
+    })
+  }
+
+  // Remove a row.
+  const handleRemoveRow = (
+    sectionId: string,
+    rowId: string
+  ) => {
+    const section = sections.find(
+      item => item.id === sectionId
+    )
+
+    if (!section || section.rows.length <= 1) return
+
+    const removedRow = section.rows.find(
+      row => row.id === rowId
+    )
+
+    if (!removedRow) return
+
+    const removedIds = removedRow.seats.map(
+      seat => seat.id
+    )
+
+    updateSection(sectionId, section => ({
+      ...section,
+
+      rows: section.rows.filter(
+        row => row.id !== rowId
+      ),
+    }))
+
+    setSelectedSeatIds(current =>
+      current.filter(id =>
+        !removedIds.includes(id)
+      )
+    )
+  }
+
+  // Change the number of seats in an individual row.
+  const handleSeatCountChange = (
+    sectionId: string,
+    rowId: string,
+    count: number
+  ) => {
+    const safeCount = Math.min(
+      40,
+      Math.max(1, Math.floor(count || 1))
+    )
+
+    const section = sections.find(
+      item => item.id === sectionId
+    )
+
+    const row = section?.rows.find(
+      item => item.id === rowId
+    )
+
+    if (!row) return
+
+    const category = categories.find(
+      item => item.id === row.categoryId
+    )
+
+    const existingMap = new Map(
+      row.seats.map(seat => [
+        seat.number,
+        seat,
+      ])
+    )
+
+    const newSeats: SeatData[] = Array.from(
+      { length: safeCount },
+      (_, index) => {
+        const number = index + 1
+
+        const existing = existingMap.get(number)
+
+        if (existing) {
+          return existing
+        }
+
+        return {
+          id: createId('seat'),
+          row: row.label,
+          number,
+          categoryId: row.categoryId,
+          status: 'available',
+          price: category?.price ?? 250,
+          categoryOverride: false,
+          priceOverride: false,
+        }
+      }
+    )
+
+    // Identify seats removed from this row.
+    const retainedIds = new Set(
+      newSeats.map(seat => seat.id)
+    )
+
+    const removedIds = row.seats
+      .filter(seat => !retainedIds.has(seat.id))
+      .map(seat => seat.id)
+
+    updateSection(sectionId, section => ({
+      ...section,
+
+      rows: section.rows.map(item =>
+        item.id === rowId
+          ? {
+              ...item,
+              seats: newSeats,
+            }
+          : item
+      ),
+    }))
+
+    setSelectedSeatIds(current =>
+      current.filter(id =>
+        !removedIds.includes(id)
+      )
+    )
+  }
+
+  // Add or remove a vertical aisle.
+  const handleToggleAisle = (
+    sectionId: string,
+    rowId: string,
+    position: number
+  ) => {
+    updateSection(sectionId, section => ({
+      ...section,
+
+      rows: section.rows.map(row => {
+        if (row.id !== rowId) return row
+
+        const exists = row.aislesAfter.includes(position)
+
+        return {
+          ...row,
+
+          aislesAfter: exists
+            ? row.aislesAfter.filter(
+                item => item !== position
+              )
+            : [
+                ...row.aislesAfter,
+                position,
+              ].sort((a, b) => a - b),
+        }
+      }),
+    }))
+  }
+
+  // Change default category of an entire row.
+  // Individual category and price overrides are preserved.
+  const handleRowCategoryChange = (
+    sectionId: string,
+    rowId: string,
+    categoryId: string
+  ) => {
+    const category = categories.find(
+      item => item.id === categoryId
+    )
+
+    if (!category) return
+
+    updateSection(sectionId, section => ({
+      ...section,
+
+      rows: section.rows.map(row => {
+        if (row.id !== rowId) return row
+
+        return {
+          ...row,
+
+          categoryId,
+
+          seats: row.seats.map(seat => ({
+            ...seat,
+
+            categoryId: seat.categoryOverride
+              ? seat.categoryId
+              : categoryId,
+
+            price: seat.priceOverride
+              ? seat.price
+              : category.price,
+          })),
+        }
+      }),
+    }))
+  }
+
+  // Select or deselect seats.
   const handleSeatClick = (seat: SeatData) => {
-    setSelectedSeats(current =>
+    if (previewMode) return
+
+    setSelectedSeatIds(current =>
       current.includes(seat.id)
         ? current.filter(id => id !== seat.id)
         : [...current, seat.id]
     )
   }
 
-  const handleSave = () => {
-    setScreens(current =>
-      current.map(screen =>
-        screen.id === activeScreenId
-          ? { ...screen, name: screenName, projection, sound }
-          : screen
+  // Apply custom properties to selected seats.
+  const handleApplyToSelected = (
+    categoryId: string,
+    status: SeatStatus,
+    price: number
+  ) => {
+    if (
+      !categoryId ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) return
+
+    setSections(current =>
+      current.map(section => ({
+        ...section,
+
+        rows: section.rows.map(row => ({
+          ...row,
+
+          seats: row.seats.map(seat =>
+            selectedSeatIds.includes(seat.id)
+              ? {
+                  ...seat,
+                  categoryId,
+                  status,
+                  price,
+                  categoryOverride: true,
+                  priceOverride: true,
+                }
+              : seat
+          ),
+        })),
+      }))
+    )
+
+    setSelectedSeatIds([])
+  }
+
+  // Add a custom category.
+  const handleAddCategory = (
+    data: Omit<SeatCategory, 'id'>
+  ) => {
+    setCategories(current => [
+      ...current,
+
+      {
+        ...data,
+        id: createId('category'),
+      },
+    ])
+  }
+
+  // Update an existing category.
+  // Seats using the category without a price override
+  // receive the updated default price.
+  const handleUpdateCategory = (
+    updated: SeatCategory
+  ) => {
+    setCategories(current =>
+      current.map(category =>
+        category.id === updated.id
+          ? updated
+          : category
       )
     )
 
-    setSaveMessage('Settings updated in this session')
+    setSections(current =>
+      current.map(section => ({
+        ...section,
+
+        rows: section.rows.map(row => ({
+          ...row,
+
+          seats: row.seats.map(seat =>
+            seat.categoryId === updated.id &&
+            !seat.priceOverride
+              ? {
+                  ...seat,
+                  price: updated.price,
+                }
+              : seat
+          ),
+        })),
+      }))
+    )
   }
 
-const handleAddScreen = () => {
-  const nextId = Math.max(0, ...screens.map(s => s.id)) + 1
+  // Delete a category only when no seat uses it.
+  const handleDeleteCategory = (id: string) => {
+    const inUse = allSeats.some(
+      seat => seat.categoryId === id
+    )
 
-  const newScreen: Screen = {
-    id: nextId,
-    name: `Screen ${String(nextId).padStart(2, '0')}`,
-    projection: '2D',
-    sound: 'Dolby Digital',
+    if (inUse || categories.length <= 1) return
+
+    setCategories(current =>
+      current.filter(category =>
+        category.id !== id
+      )
+    )
   }
-
-  setScreens(current => [...current, newScreen])
-  setActiveScreenId(nextId)
-  setScreenName(newScreen.name)
-  setProjection(newScreen.projection)
-  setSound(newScreen.sound)
-  setSelectedSeats([])
-  setSaveMessage('')
-}
-
-  const seatCounts = useMemo(() => ({
-    standard: standardSeats,
-    premium: premiumSeats,
-    selected: selectedSeats.length,
-  }), [selectedSeats])
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
 
-      {/* Page header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Editor header */}
+      <div className="flex flex-wrap justify-between items-center gap-3">
+
         <div>
-          <h1 className="text-[22px] font-bold tracking-tight">
-            Screens & Seat Layout
-          </h1>
+          <h2 className="text-[14px] font-semibold">
+            {auditorium.name} · Seat Editor
+          </h2>
 
-          <p className="text-[11px] text-cine-muted mt-2">
-            A better view of every seat.
+          <p className="text-[10px] text-cine-muted mt-1">
+            Design and customize your auditorium seating arrangement.
           </p>
         </div>
 
         <button
-          onClick={handleAddScreen}
-          className="flex items-center gap-2 bg-cine-primary hover:bg-[#d90040] rounded-lg px-5 py-2.5 text-[10px] font-semibold transition-colors"
+          type="button"
+          onClick={() => {
+            setPreviewMode(current => !current)
+            setSelectedSeatIds([])
+          }}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-cine-primary hover:bg-[#d90040] text-[10px] font-semibold"
         >
-          <Plus size={14} />
-          Add screen
+          {previewMode ? (
+            <EyeOff size={13} />
+          ) : (
+            <Eye size={13} />
+          )}
+
+          {previewMode ? 'Exit preview' : 'Preview layout'}
         </button>
       </div>
 
-      {/* Screen selector */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full sm:w-[240px]">
-          <select
-            value={activeScreenId}
-            onChange={e => handleScreenChange(Number(e.target.value))}
-            className="appearance-none w-full bg-cine-card border border-cine-border rounded-lg px-3 py-2.5 pr-9 text-[10px] outline-none focus:border-cine-primary"
+      {/* Statistics */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+
+        {[
+          {
+            label: 'Total seats',
+            value: stats.total,
+            icon: Armchair,
+          },
+          {
+            label: 'Available',
+            value: stats.available,
+            icon: Users,
+          },
+          {
+            label: 'Blocked',
+            value: stats.blocked,
+            icon: Armchair,
+          },
+          {
+            label: 'Selected',
+            value: stats.selected,
+            icon: Users,
+          },
+        ].map(item => (
+          <div
+            key={item.label}
+            className="bg-cine-card border border-cine-border rounded-lg p-3"
           >
-            {screens.map(screen => (
-              <option key={screen.id} value={screen.id}>
-                {screen.name} · {screen.projection}
-              </option>
-            ))}
-          </select>
+            <div className="flex items-center gap-2 text-cine-muted">
+              <item.icon size={13} />
+              <span className="text-[9px]">
+                {item.label}
+              </span>
+            </div>
 
-          <ChevronDown
-            size={13}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-cine-muted pointer-events-none"
-          />
-        </div>
-
-        <span className="flex items-center gap-1.5 text-[9px] text-emerald-400 bg-emerald-500/10 rounded-md px-3 py-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          Active
-        </span>
+            <p className="text-xl font-semibold mt-2">
+              {item.value}
+            </p>
+          </div>
+        ))}
       </div>
 
       {/* Main workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_270px] gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
 
-        {/* Seating layout */}
-        <div className="bg-cine-card border border-cine-border rounded-xl p-4 sm:p-5 min-w-0">
+        {/* Seat visualization */}
+        <div className="bg-cine-card border border-cine-border rounded-xl p-4 sm:p-6 min-w-0">
 
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-[13px] font-semibold">
-                {screenName}
-              </h2>
+              <h3 className="text-[12px] font-semibold">
+                Seating arrangement
+              </h3>
 
               <p className="text-[9px] text-cine-muted mt-1">
-                {totalSeats} seats · 12 rows · 15 seats per row
+                {sections.length} sections · {stats.total} seats
               </p>
             </div>
 
-            <Monitor size={17} className="text-cine-muted" />
+            {previewMode && (
+              <span className="text-[9px] text-emerald-400">
+                Preview mode
+              </span>
+            )}
           </div>
 
-          {/* Seat grid */}
           <SeatGrid
-            selectedSeats={selectedSeats}
+            sections={sections}
+            categories={categories}
+            selectedSeats={selectedSeatIds}
             onSeatClick={handleSeatClick}
+            previewMode={previewMode}
           />
 
-          {/* Seat legend */}
-          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 mt-7">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-sm bg-[#25252d] border border-gray-600" />
-              <span className="text-[9px] text-cine-muted">
-                Standard
-              </span>
-            </div>
+          <SeatLegend
+            categories={categories}
+            selectedCount={selectedSeatIds.length}
+          />
 
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-sm bg-[#351b27] border border-[#512537]" />
-              <span className="text-[9px] text-cine-muted">
-                Premium
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-sm bg-cine-primary" />
-              <span className="text-[9px] text-cine-muted">
-                Selected ({seatCounts.selected})
-              </span>
-            </div>
+          <div className="mt-6 pt-4 border-t border-cine-border">
+            <p className="text-[9px] text-cine-muted text-center">
+              {previewMode
+                ? 'Previewing auditorium layout.'
+                : 'Select seats to modify their individual properties.'}
+            </p>
           </div>
+        </div>
 
-          {/* Bottom actions */}
-          <div className="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-cine-border">
+        {/* Configuration panel */}
+        <div className="bg-cine-card border border-cine-border rounded-xl p-4 sm:p-5 h-fit space-y-5">
+
+          {/* Tabs */}
+          <div className="flex gap-2">
+
             <button
-              onClick={() => setPreviewMode(!previewMode)}
-              className="flex items-center gap-2 bg-[#25252d] hover:bg-[#303039] border border-cine-border rounded-lg px-5 py-2.5 text-[10px] font-medium transition-colors"
+              type="button"
+              onClick={() => setActiveTab('structure')}
+              className={`flex-1 py-2.5 rounded-lg text-[10px] font-medium ${
+                activeTab === 'structure'
+                  ? 'bg-cine-primary text-white'
+                  : 'bg-[#222229] text-cine-muted'
+              }`}
             >
-              <Eye size={13} />
-              {previewMode ? 'Exit preview' : 'Preview layout'}
+              Structure
             </button>
 
-            <span className="text-[9px] text-cine-muted">
-              {selectedSeats.length > 0
-                ? `${selectedSeats.length} seats selected`
-                : 'Select seats to inspect them'}
-            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('categories')}
+              className={`flex-1 py-2.5 rounded-lg text-[10px] font-medium ${
+                activeTab === 'categories'
+                  ? 'bg-cine-primary text-white'
+                  : 'bg-[#222229] text-cine-muted'
+              }`}
+            >
+              Categories
+            </button>
+
           </div>
-        </div>
 
-        {/* Screen settings */}
-        <div className="bg-cine-card border border-cine-border rounded-xl p-4 sm:p-5 space-y-5 h-fit">
+          {activeTab === 'structure' ? (
+            <>
+              <SeatingSectionEditor
+                sections={sections}
+                categories={categories}
+                onAddSection={handleAddSection}
+                onRenameSection={handleRenameSection}
+                onRemoveSection={handleRemoveSection}
+                onAddRow={handleAddRow}
+                onRemoveRow={handleRemoveRow}
+                onSeatCountChange={handleSeatCountChange}
+                onToggleAisle={handleToggleAisle}
+                onRowCategoryChange={handleRowCategoryChange}
+              />
 
-          <h2 className="text-[13px] font-semibold">
-            Screen settings
-          </h2>
-
-          {/* Screen name */}
-          <div className="space-y-2">
-            <label className="text-[9px] text-cine-muted">
-              Screen name
-            </label>
-
-            <input
-              value={screenName}
-              onChange={e => setScreenName(e.target.value)}
-              className="w-full bg-[#222229] border border-cine-border rounded-lg px-3 py-2.5 text-[10px] outline-none focus:border-cine-primary"
+              <div className="border-t border-cine-border pt-5">
+                <ScreenSettings
+                  categories={categories}
+                  selectedSeats={selectedSeats}
+                  onApply={handleApplyToSelected}
+                />
+              </div>
+            </>
+          ) : (
+            <SeatCategoryManager
+              categories={categories}
+              onAdd={handleAddCategory}
+              onUpdate={handleUpdateCategory}
+              onDelete={handleDeleteCategory}
             />
-          </div>
-
-          {/* Projection */}
-          <div className="space-y-2">
-            <label className="text-[9px] text-cine-muted">
-              Projection
-            </label>
-
-            <div className="relative">
-              <select
-                value={projection}
-                onChange={e => setProjection(e.target.value)}
-                className="appearance-none w-full bg-[#222229] border border-cine-border rounded-lg px-3 py-2.5 pr-8 text-[10px] outline-none focus:border-cine-primary"
-              >
-                <option>IMAX - 2D / 3D</option>
-                <option>4K - 2D</option>
-                <option>2D</option>
-                <option>3D</option>
-              </select>
-
-              <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-cine-muted pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Sound */}
-          <div className="space-y-2">
-            <label className="text-[9px] text-cine-muted">
-              Sound system
-            </label>
-
-            <div className="relative">
-              <select
-                value={sound}
-                onChange={e => setSound(e.target.value)}
-                className="appearance-none w-full bg-[#222229] border border-cine-border rounded-lg px-3 py-2.5 pr-8 text-[10px] outline-none focus:border-cine-primary"
-              >
-                <option>Dolby Atmos</option>
-                <option>Dolby Digital</option>
-                <option>DTS:X</option>
-                <option>Standard Stereo</option>
-              </select>
-
-              <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-cine-muted pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Capacity */}
-          <div className="space-y-2">
-            <label className="text-[9px] text-cine-muted">
-              Seat capacity
-            </label>
-
-            <div className="flex items-center justify-between bg-[#222229] border border-cine-border rounded-lg px-3 py-2.5">
-              <span className="text-[10px]">
-                {totalSeats} seats
-              </span>
-
-              <Armchair size={13} className="text-cine-muted" />
-            </div>
-          </div>
-
-          {/* Categories */}
-          <div className="border-t border-cine-border pt-4 space-y-3">
-            <h3 className="text-[10px] font-medium">
-              Seat categories
-            </h3>
-
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="text-cine-muted">
-                Standard · rows A–I
-              </span>
-              <span>₹380</span>
-            </div>
-
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="text-cine-muted">
-                Premium · rows J–L
-              </span>
-              <span>₹550</span>
-            </div>
-          </div>
-
-          {/* Save */}
-          <button
-            onClick={handleSave}
-            className="w-full flex items-center justify-center gap-2 bg-cine-primary hover:bg-[#d90040] rounded-lg py-3 text-[10px] font-semibold transition-colors"
-          >
-            <Save size={13} />
-            Save settings
-          </button>
-
-          {saveMessage && (
-            <p className="text-[9px] text-emerald-400 text-center">
-              {saveMessage}
-            </p>
           )}
+
         </div>
       </div>
+
+      {/* Persistence notice */}
+      <p className="text-[9px] text-cine-muted text-center">
+        Local editor mode · Changes are not yet saved to Supabase.
+      </p>
+
     </div>
   )
 }
