@@ -9,7 +9,9 @@ interface SeatGridProps {
   sections: SeatingSection[]
   categories: SeatCategory[]
   selectedSeats: string[]
+  selectedRowId: string | null
   onSeatClick: (seat: SeatData) => void
+  onRowClick: (sectionId: string, rowId: string) => void
   previewMode?: boolean
 }
 
@@ -17,7 +19,9 @@ export default function SeatGrid({
   sections,
   categories,
   selectedSeats,
+  selectedRowId,
   onSeatClick,
+  onRowClick,
   previewMode = false,
 }: SeatGridProps) {
   const categoryMap = new Map(
@@ -28,7 +32,7 @@ export default function SeatGrid({
     <div className="w-full overflow-x-auto">
       <div className="min-w-fit px-3">
 
-        {/* Cinema screen */}
+        {/* Screen */}
         <div className="px-10 pt-4 pb-12">
           <div className="w-[75%] h-[5px] mx-auto rounded-full bg-gradient-to-r from-transparent via-gray-300 to-transparent shadow-[0_3px_18px_rgba(255,255,255,0.2)]" />
 
@@ -37,7 +41,7 @@ export default function SeatGrid({
           </p>
         </div>
 
-        {/* Seating sections */}
+        {/* Sections */}
         <div className="space-y-12">
           {sections.map((section, sectionIndex) => (
             <div key={section.id} className="space-y-4">
@@ -48,49 +52,92 @@ export default function SeatGrid({
                 </span>
               </div>
 
+              {/* Rows */}
               <div className="space-y-3">
-                {section.rows.map(row => (
-                  <div
-                    key={row.id}
-                    className="flex items-center justify-center gap-3"
-                  >
-                    <span className="w-6 text-[10px] text-cine-muted text-center">
-                      {row.label}
-                    </span>
+                {section.rows.map(row => {
+                  const isRowSelected = selectedRowId === row.id
 
-                    <div className="flex items-center gap-[5px]">
-                      {row.seats.map(seat => {
-                        const category = categoryMap.get(seat.categoryId)
+                  return (
+                    <div
+                      key={row.id}
+                      className={`
+                        flex items-center justify-center gap-3
+                        rounded-lg py-1 transition-colors
+                        ${isRowSelected ? 'bg-cine-primary/10' : ''}
+                      `}
+                    >
+                      {/* Left row selector */}
+                      <button
+                        type="button"
+                        disabled={previewMode}
+                        onClick={() => onRowClick(section.id, row.id)}
+                        title={`Edit entire row ${row.label}`}
+                        className={`
+                          w-7 text-[10px] font-semibold text-center
+                          rounded-md py-1 transition-colors
+                          ${
+                            isRowSelected
+                              ? 'bg-cine-primary text-white'
+                              : 'text-cine-muted hover:text-white hover:bg-[#303039]'
+                          }
+                        `}
+                      >
+                        {row.label}
+                      </button>
 
-                        if (!category) return null
+                      {/* Seats */}
+                      <div className="flex items-center gap-[5px]">
+                        {row.seats.map(seat => {
+                          const category = categoryMap.get(
+                            seat.categoryId
+                          )
 
-                        return (
-                          <div
-                            key={seat.id}
-                            className={
-                              row.aislesAfter.includes(seat.number)
-                                ? 'mr-8'
-                                : ''
-                            }
-                          >
-                            <Seat
-                              seat={seat}
-                              category={category}
-                              selected={selectedSeats.includes(seat.id)}
-                              onClick={previewMode ? () => {} : onSeatClick}
-                            />
-                          </div>
-                        )
-                      })}
+                          if (!category) return null
+
+                          return (
+                            <div
+                              key={seat.id}
+                              className={
+                                row.aislesAfter.includes(seat.number)
+                                  ? 'mr-8'
+                                  : ''
+                              }
+                            >
+                              <Seat
+                                seat={seat}
+                                category={category}
+                                selected={selectedSeats.includes(seat.id)}
+                                onClick={previewMode ? () => {} : onSeatClick}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {/* Right row selector */}
+                      <button
+                        type="button"
+                        disabled={previewMode}
+                        onClick={() => onRowClick(section.id, row.id)}
+                        title={`Edit entire row ${row.label}`}
+                        className={`
+                          w-7 text-[10px] font-semibold text-center
+                          rounded-md py-1 transition-colors
+                          ${
+                            isRowSelected
+                              ? 'bg-cine-primary text-white'
+                              : 'text-cine-muted hover:text-white hover:bg-[#303039]'
+                          }
+                        `}
+                      >
+                        {row.label}
+                      </button>
                     </div>
-
-                    <span className="w-6 text-[10px] text-cine-muted text-center">
-                      {row.label}
-                    </span>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
 
+              {/* Walkway */}
               {sectionIndex < sections.length - 1 && (
                 <div className="py-5 flex items-center gap-4">
                   <div className="flex-1 h-px bg-cine-border" />

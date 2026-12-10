@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Plus,
   X,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react'
 
 import AuditoriumScene from './AuditoriumScene'
@@ -45,6 +47,7 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
     loading,
     error,
     addAuditorium,
+    deleteAuditorium,
   } = useAuditoriums()
 
   const [filter, setFilter] = useState<AuditoriumFilter>('all')
@@ -54,6 +57,10 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
   const [form, setForm] = useState(initialForm)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
 
   const visibleAuditoriums = useMemo(() => {
     if (filter === 'all') return auditoriums
@@ -84,6 +91,27 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
     setShowAddModal(false)
     setForm(initialForm)
     setFormError('')
+  }
+
+  async function handleDeleteAuditorium() {
+    if (!selectedAuditorium || deleting) return
+
+    setDeleting(true)
+    setDeleteError('')
+
+    try {
+      await deleteAuditorium(selectedAuditorium.id)
+      setSelectedId(null)
+      setShowDeleteModal(false)
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to delete this auditorium.'
+      )
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function handleAddAuditorium(event: FormEvent<HTMLFormElement>) {
@@ -165,6 +193,8 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
           </span>
           <span className="cinema-brand-caption">CINEMA LOUNGE</span>
         </div>
+        
+        
 
         <div className="cinema-filter-list">
           {filters.map((item) => (
@@ -262,6 +292,19 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError('')
+              setShowDeleteModal(true)
+            }}
+            className="flex items-center justify-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-[11px] font-semibold text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20"
+            title={`Delete ${selectedAuditorium.name}`}
+          >
+            <Trash2 size={15} />
+            Delete Audi
+          </button>
+
           <div className="cinema-seat-capacity">
             <Armchair size={16} />
             <span>{selectedAuditorium.seatCapacity} seats</span>
@@ -284,6 +327,68 @@ export default function CinemaLounge({ onViewSeatMap }: Props) {
             Book Showtime
             <ChevronRight size={15} />
           </button>
+        </div>
+      )}
+
+      {showDeleteModal && selectedAuditorium && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deleting) {
+              setShowDeleteModal(false)
+              setDeleteError('')
+            }
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-auditorium-title"
+            className="w-full max-w-md rounded-2xl border border-red-500/20 bg-[#19161e] p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/10 text-red-400">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h2 id="delete-auditorium-title" className="text-base font-semibold text-white">
+                  Delete {selectedAuditorium.name}?
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-gray-400">
+                  This permanently removes this auditorium from the theatre. Its saved seat layout will also be deleted. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <p className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-3 border-t border-white/10 pt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteModal(false)
+                  setDeleteError('')
+                }}
+                disabled={deleting}
+                className="rounded-lg border border-white/10 px-4 py-2.5 text-xs font-semibold text-gray-300 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAuditorium}
+                disabled={deleting}
+                className="flex items-center gap-2 rounded-lg bg-[#ff315f] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#e92350] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={14} />
+                {deleting ? 'Deleting...' : 'Delete permanently'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

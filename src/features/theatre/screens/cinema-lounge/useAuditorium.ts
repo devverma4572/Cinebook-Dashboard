@@ -137,11 +137,42 @@ export function useAuditoriums() {
     return newAuditorium
   }
 
+  // Delete an auditorium belonging to the currently selected theatre.
+  const deleteAuditorium = async (auditoriumId: string) => {
+    if (!selectedTheatre?.id) {
+      throw new Error('Please select a theatre first.')
+    }
+
+    const { data, error: deleteError } = await supabase
+      .from('screens')
+      .delete()
+      .eq('id', auditoriumId)
+      .eq('theatre_id', selectedTheatre.id)
+      .select('id')
+      .maybeSingle()
+
+    if (deleteError) {
+      throw new Error(deleteError.message)
+    }
+
+    if (!data) {
+      throw new Error(
+        'Auditorium not found or you do not have permission to delete it.'
+      )
+    }
+
+    // screen_seat_layouts is deleted automatically through ON DELETE CASCADE.
+    setAuditoriums((previous) =>
+      previous.filter((item) => item.id !== auditoriumId)
+    )
+  }
+
   return {
     auditoriums,
     loading,
     error,
     addAuditorium,
+    deleteAuditorium,
     refreshAuditoriums: loadScreens,
     usingPreviewData: false,
   }

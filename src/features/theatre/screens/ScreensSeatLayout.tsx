@@ -3,8 +3,36 @@ import { useState } from 'react'
 
 import CinemaLounge from './cinema-lounge/CinemaLounge'
 import ScreensSeatMap from './ScreensSeatMap'
-
+import './cinema-lounge/cinema-lounge.css'
 import type { Auditorium } from './cinema-lounge/types'
+
+interface CinemaBrandProps {
+  onBack: () => void
+}
+
+function CinemaBrand({ onBack }: CinemaBrandProps) {
+  return (
+    <div className="cinema-lounge-toolbar">
+<div className="cinema-brand">
+  <span className="cinema-brand-mark">
+    cine<span style={{ color: '#ff315f' }}>.</span>
+  </span>
+
+  <span className="cinema-brand-caption">
+    CINEMA LOUNGE
+  </span>
+</div>
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="rounded-lg border border-cine-border bg-cine-card px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#292932]"
+      >
+        ← Back to Cinema Lounge
+      </button>
+    </div>
+  )
+}
 
 export default function ScreensSeatLayout() {
   const [showSeatMap, setShowSeatMap] = useState(false)
@@ -12,33 +40,22 @@ export default function ScreensSeatLayout() {
   const [selectedAuditorium, setSelectedAuditorium] =
     useState<Auditorium | null>(null)
 
+  // Seat editor view
   if (showSeatMap && selectedAuditorium) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold">
-              {selectedAuditorium.name}
-            </h2>
+        {/* Persistent Cinema Lounge branding */}
+        <CinemaBrand
+          onBack={() => setShowSeatMap(false)}
+        />
 
-            <p className="text-[10px] text-cine-muted">
-              Configure the seating layout for this auditorium.
-            </p>
-          </div>
-
-          <button
-            onClick={() => setShowSeatMap(false)}
-            className="rounded-lg border border-cine-border bg-cine-card px-4 py-2 text-xs"
-          >
-            ← Back to Cinema Lounge
-          </button>
-        </div>
-
+        {/* Existing seat editor */}
         <ScreensSeatMap auditorium={selectedAuditorium} />
       </div>
     )
   }
 
+  // Cinema Lounge view
   return (
     <div className="space-y-4">
       <div>
